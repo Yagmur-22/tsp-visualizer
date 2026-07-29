@@ -66,7 +66,12 @@ def run_algorithms(points: list, selected: list, seed: int | None = None) -> dic
 
 
 def _background_trace() -> go.Heatmap:
-    """Invisible full-canvas layer so clicks register anywhere, not just on existing points."""
+    """
+    Plotly's clickData only fires on clicks that land on an existing trace point —
+    an empty canvas produces no click events at all. This invisible heatmap (same
+    color as the plot background) covers the whole canvas so every click lands on
+    *something*, giving us (x, y) anywhere, not just on already-placed cities.
+    """
     x_bins = np.linspace(*CANVAS_X_RANGE, 41)
     y_bins = np.linspace(*CANVAS_Y_RANGE, 26)
     z = np.zeros((len(y_bins), len(x_bins)))
@@ -78,6 +83,9 @@ def _background_trace() -> go.Heatmap:
         colorscale=[[0, BG_COLOR], [1, BG_COLOR]],
         zmin=0, zmax=1,
     )
+
+
+LABEL_THRESHOLD = 20
 
 
 def build_figure(points: list, routes: dict | None = None) -> go.Figure:
@@ -99,11 +107,14 @@ def build_figure(points: list, routes: dict | None = None) -> go.Figure:
             hoverinfo="skip",
         ))
 
+    show_labels = len(points) <= LABEL_THRESHOLD
     fig.add_trace(go.Scatter(
-        x=xs, y=ys, mode="markers+text",
+        x=xs, y=ys,
+        mode="markers+text" if show_labels else "markers",
         marker=dict(size=14, color="#2563eb"),
-        text=[str(i) for i in range(len(points))],
+        text=[str(i) for i in range(len(points))] if show_labels else None,
         textposition="top center",
+        textfont=dict(size=9),
         hoverinfo="text",
         hovertext=[f"Точка {i}: ({p[0]:.0f}, {p[1]:.0f})" for i, p in enumerate(points)],
         showlegend=False,
@@ -173,10 +184,12 @@ def build_convergence_figure(results: dict) -> go.Figure:
 TOGGLE_ON_STYLE = {
     "width": "100%", "marginBottom": "8px", "padding": "8px",
     "backgroundColor": "#16a34a", "color": "white", "border": "none",
+    "forcedColorAdjust": "none",
 }
 TOGGLE_OFF_STYLE = {
     "width": "100%", "marginBottom": "8px", "padding": "8px",
     "backgroundColor": "#e5e7eb", "color": "#111827", "border": "none",
+    "forcedColorAdjust": "none",
 }
 
 app.layout = html.Div([

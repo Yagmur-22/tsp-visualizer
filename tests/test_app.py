@@ -125,3 +125,22 @@ def test_convergence_figure_with_sa_ga():
     fig = build_convergence_figure(result)
     assert len(fig.data) == 2
     assert len(fig.layout.annotations) == 0
+
+
+# tests/test_app.py — добавить эти два теста
+def test_labels_hidden_above_threshold():
+    rng = np.random.default_rng(5)
+    points = rng.uniform(0, 800, size=(25, 2)).tolist()
+    fig = build_figure(points)
+    city_trace = fig.data[1]
+    assert city_trace.mode == "markers"
+    assert city_trace.text is None
+
+
+def test_labels_shown_at_or_below_threshold():
+    rng = np.random.default_rng(5)
+    points = rng.uniform(0, 800, size=(20, 2)).tolist()
+    fig = build_figure(points)
+    city_trace = fig.data[1]
+    assert city_trace.mode == "markers+text"
+    assert list(city_trace.text) == [str(i) for i in range(20)]
