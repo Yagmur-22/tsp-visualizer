@@ -1,3 +1,4 @@
+from plotly.subplots import make_subplots
 import dash
 from dash import Dash, dcc, html, Input, Output, State, ctx
 import numpy as np
@@ -131,6 +132,53 @@ def build_figure(points: list, routes: dict | None = None) -> go.Figure:
     return fig
 
 
+def build_routes_figure(points: list, results: dict) -> go.Figure:
+    """Отдельная панель на каждый алгоритм — совпадающие маршруты больше не перекрывают друг друга."""
+    algos = results.get("algorithms", {})
+    algo_keys = [k for k in ("exact", "sa", "ga") if k in algos]
+
+    if not algo_keys or len(points) < 2:
+        fig = go.Figure()
+        fig.add_annotation(text="Запусти алгоритмы, чтобы увидеть маршруты",
+                            showarrow=False, font=dict(color="gray"))
+        fig.update_layout(
+            xaxis=dict(visible=False), yaxis=dict(visible=False),
+            plot_bgcolor=BG_COLOR, height=260, margin=dict(l=20, r=20, t=20, b=20),
+        )
+        return fig
+
+    fig = make_subplots(
+        rows=1, cols=len(algo_keys),
+        subplot_titles=[f"{ALGO_LABELS[k]} — {algos[k]['length']:.0f}" for k in algo_keys],
+    )
+
+    xs = [p[0] for p in points]
+    ys = [p[1] for p in points]
+
+    for i, key in enumerate(algo_keys, start=1):
+        path = algos[key]["path"]
+        route_x = [points[j][0] for j in path] + [points[path[0]][0]]
+        route_y = [points[j][1] for j in path] + [points[path[0]][1]]
+
+        fig.add_trace(
+            go.Scatter(x=route_x, y=route_y, mode="lines",
+                       line=dict(color=ROUTE_COLORS.get(key, "#000"), width=2),
+                       hoverinfo="skip", showlegend=False),
+            row=1, col=i,
+        )
+        fig.add_trace(
+            go.Scatter(x=xs, y=ys, mode="markers",
+                       marker=dict(size=7, color="#2563eb"),
+                       hoverinfo="skip", showlegend=False),
+            row=1, col=i,
+        )
+
+    fig.update_xaxes(range=CANVAS_X_RANGE, showgrid=False, zeroline=False, showticklabels=False)
+    fig.update_yaxes(range=CANVAS_Y_RANGE, showgrid=False, zeroline=False, showticklabels=False)
+    fig.update_layout(height=260, margin=dict(l=10, r=10, t=30, b=10), plot_bgcolor=BG_COLOR)
+    return fig
+
+
 def build_results_table(results: dict):
     algos = results.get("algorithms", {})
     if not algos:
@@ -250,6 +298,11 @@ app.layout = html.Div([
     ]),
 
     html.Div([
+        html.H4("Маршруты по алгоритмам"),
+        dcc.Loading(dcc.Graph(id="routes-graph", config={"displayModeBar": False})),
+    ], style={"marginTop": "16px"}),
+
+    html.Div([
         html.Div([
             html.H4("Результаты"),
             dcc.Loading(html.Div(id="results-table")),
@@ -332,16 +385,17 @@ def run_solvers(n_clicks, points, selected):
 
 
 @app.callback(
-    Output("main-graph", "figure"),
-    Output("point-count", "children"),
-    Output("run-button", "disabled"),
+    Output("main-graph", "figure"), Output("point-count", "children"), Output("run-button", "disabled"),
     Input("points-store", "data"),
-    Input("results-store", "data"),
 )
-def refresh_graph(points, results):
+def refresh_graph(points):
     n = len(points)
-    routes = {k: v["path"] for k, v in results.get("algorithms", {}).items()}
-    return build_figure(points, routes), f"Точек: {n}", n < 2
+    return build_figure(points), f"Точек: {n}", n < 2
+
+
+@app.callback(Output("routes-graph", "figure"), Input("points-store", "data"), Input("results-store", "data"))
+def update_routes_graph(points, results):
+    return build_routes_figure(points, results)
 
 
 @app.callback(
