@@ -46,3 +46,36 @@ def test_routes_figure_three_algorithms_distinct_colors():
     route_traces = [t for t in fig.data if t.mode == "lines"]
     colors = {t.line.color for t in route_traces}
     assert len(colors) == 3
+
+
+def test_routes_figure_markers_have_hover_text_always():
+    results = {"algorithms": {"sa": {"path": [0, 1, 2, 3], "length": 40.0, "time_seconds": 0.1}}, "warnings": []}
+    fig = build_routes_figure(_square(), results)
+    marker_trace = fig.data[1]
+    assert marker_trace.hoverinfo == "text"
+    assert list(marker_trace.hovertext) == ["Точка 0", "Точка 1", "Точка 2", "Точка 3"]
+
+
+def test_routes_figure_labels_visible_at_15_points():
+    import numpy as np
+    rng = np.random.default_rng(1)
+    points = rng.uniform(0, 800, size=(15, 2)).tolist()
+    path = list(range(15))
+    results = {"algorithms": {"sa": {"path": path, "length": 100.0, "time_seconds": 0.1}}, "warnings": []}
+    fig = build_routes_figure(points, results)
+    marker_trace = fig.data[1]
+    assert marker_trace.mode == "markers+text"
+    assert list(marker_trace.text) == [str(i) for i in range(15)]
+
+
+def test_routes_figure_labels_hidden_above_15_points():
+    import numpy as np
+    rng = np.random.default_rng(1)
+    points = rng.uniform(0, 800, size=(16, 2)).tolist()
+    path = list(range(16))
+    results = {"algorithms": {"sa": {"path": path, "length": 100.0, "time_seconds": 0.1}}, "warnings": []}
+    fig = build_routes_figure(points, results)
+    marker_trace = fig.data[1]
+    assert marker_trace.mode == "markers"
+    assert marker_trace.text is None
+    assert list(marker_trace.hovertext) == [f"Точка {i}" for i in range(16)]

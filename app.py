@@ -155,6 +155,9 @@ def build_routes_figure(points: list, results: dict) -> go.Figure:
     xs = [p[0] for p in points]
     ys = [p[1] for p in points]
 
+    ROUTE_PANEL_LABEL_THRESHOLD = 15
+    show_labels = len(points) <= ROUTE_PANEL_LABEL_THRESHOLD
+
     for i, key in enumerate(algo_keys, start=1):
         path = algos[key]["path"]
         route_x = [points[j][0] for j in path] + [points[path[0]][0]]
@@ -167,9 +170,16 @@ def build_routes_figure(points: list, results: dict) -> go.Figure:
             row=1, col=i,
         )
         fig.add_trace(
-            go.Scatter(x=xs, y=ys, mode="markers",
-                       marker=dict(size=7, color="#2563eb"),
-                       hoverinfo="skip", showlegend=False),
+            go.Scatter(
+                x=xs, y=ys,
+                mode="markers+text" if show_labels else "markers",
+                marker=dict(size=7, color="#2563eb"),
+                text=[str(j) for j in range(len(points))] if show_labels else None,
+                textposition="top center", textfont=dict(size=7),
+                hoverinfo="text",
+                hovertext=[f"Точка {j}" for j in range(len(points))],
+                showlegend=False,
+            ),
             row=1, col=i,
         )
 
