@@ -1,4 +1,6 @@
+# src/exact.py
 import time
+import numpy as np
 from numpy.typing import NDArray
 
 
@@ -16,6 +18,7 @@ def solve_exact(dist_matrix: NDArray) -> dict:
     Returns dict: path (list[int]), length (float), time_seconds (float).
     Raises TooManyPointsError if n > MAX_EXACT_N.
     """
+    dist_matrix = np.asarray(dist_matrix, dtype=float)
     n = dist_matrix.shape[0]
     if n > MAX_EXACT_N:
         raise TooManyPointsError(
@@ -26,12 +29,11 @@ def solve_exact(dist_matrix: NDArray) -> dict:
 
     start = time.perf_counter()
 
-    # dp[(mask, j)] = (min cost visiting exactly `mask`, start at 0, end at j; parent)
     dp: dict[tuple[int, int], tuple[float, int]] = {(1, 0): (0.0, -1)}
 
     for mask in range(1, 1 << n):
         if not (mask & 1):
-            continue  # city 0 must always be in the visited set
+            continue
         for j in range(n):
             if not (mask & (1 << j)) or (mask, j) not in dp:
                 continue

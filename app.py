@@ -1,3 +1,5 @@
+# app.py
+import math
 from plotly.subplots import make_subplots
 import dash
 from dash import Dash, dcc, html, Input, Output, State, ctx
@@ -21,18 +23,33 @@ app = Dash(__name__)
 
 
 def add_point(points: list, click_data: dict) -> list:
-    """Extract (x, y) from a Plotly clickData event and append to the points list."""
-    if not click_data:
+    """Extract (x, y) from a Plotly clickData event and append to the points list.
+    Rejects malformed/empty clickData and non-finite coordinates (NaN, inf) at the
+    source, so no downstream consumer (algorithms, figures, table) ever sees bad data."""
+    if not click_data or not click_data.get("points"):
         return points
     p = click_data["points"][0]
-    return points + [[p["x"], p["y"]]]
+    try:
+        x, y = float(p["x"]), float(p["y"])
+    except (KeyError, TypeError, ValueError):
+        return points
+    if not (math.isfinite(x) and math.isfinite(y)):
+        return points
+    return points + [[x, y]]
+
+
+KNOWN_ALGORITHMS = {"exact", "sa", "ga"}
 
 
 def run_algorithms(points: list, selected: list, seed: int | None = None) -> dict:
     """Run the selected solvers against the given points. Returns a JSON-safe results dict."""
+    if len(points) < 2:
+        return {"algorithms": {}, "warnings": ["Нужно минимум 2 точки."]}
+
+    unknown = [s for s in selected if s not in KNOWN_ALGORITHMS]
     graph = TSPGraph(points)
     results = {}
-    warnings = []
+    warnings = [f"Неизвестный алгоритм: {name}." for name in unknown]
 
     if "exact" in selected:
         if graph.n > MAX_EXACT_N:
@@ -97,8 +114,8 @@ def build_figure(points: list, routes: dict | None = None) -> go.Figure:
 
     routes = routes or {}
     for algo, path in routes.items():
-        if len(path) < 2:
-            continue
+        if len(path) < 2 or any(i < 0 or i >= len(points) for i in path):
+            continue  # too short, or a stale route left over from a previous point set
         route_x = [points[i][0] for i in path] + [points[path[0]][0]]
         route_y = [points[i][1] for i in path] + [points[path[0]][1]]
         fig.add_trace(go.Scatter(
@@ -134,6 +151,7 @@ def build_figure(points: list, routes: dict | None = None) -> go.Figure:
 
 def build_routes_figure(points: list, results: dict) -> go.Figure:
     """Отдельная панель на каждый алгоритм — совпадающие маршруты больше не перекрывают друг друга."""
+    results = results or {}
     algos = results.get("algorithms", {})
     algo_keys = [k for k in ("exact", "sa", "ga") if k in algos]
 
@@ -160,15 +178,16 @@ def build_routes_figure(points: list, results: dict) -> go.Figure:
 
     for i, key in enumerate(algo_keys, start=1):
         path = algos[key]["path"]
-        route_x = [points[j][0] for j in path] + [points[path[0]][0]]
-        route_y = [points[j][1] for j in path] + [points[path[0]][1]]
-
-        fig.add_trace(
-            go.Scatter(x=route_x, y=route_y, mode="lines",
-                       line=dict(color=ROUTE_COLORS.get(key, "#000"), width=2),
-                       hoverinfo="skip", showlegend=False),
-            row=1, col=i,
-        )
+        valid_route = len(path) >= 2 and all(0 <= j < len(points) for j in path)
+        if valid_route:
+            route_x = [points[j][0] for j in path] + [points[path[0]][0]]
+            route_y = [points[j][1] for j in path] + [points[path[0]][1]]
+            fig.add_trace(
+                go.Scatter(x=route_x, y=route_y, mode="lines",
+                           line=dict(color=ROUTE_COLORS.get(key, "#000"), width=2),
+                           hoverinfo="skip", showlegend=False),
+                row=1, col=i,
+            )
         fig.add_trace(
             go.Scatter(
                 x=xs, y=ys,
@@ -190,11 +209,12 @@ def build_routes_figure(points: list, results: dict) -> go.Figure:
 
 
 def build_results_table(results: dict):
+    results = results or {}
     algos = results.get("algorithms", {})
     if not algos:
         return html.Div("Пока нет результатов — нажми «Запустить».", style={"color": "gray"})
 
-    best_len = min(r["length"] for r in algos.values())
+    best_len_displayed = min(round(r["length"], 1) for r in algos.values())
     header = html.Tr([
         html.Th("Алгоритм", style=CELL_STYLE),
         html.Th("Длина", style=CELL_STYLE),
@@ -202,17 +222,20 @@ def build_results_table(results: dict):
     ])
     rows = [header]
     for key, r in algos.items():
-        is_best = abs(r["length"] - best_len) < 1e-9
+        is_best = round(r["length"], 1) == best_len_displayed
         cell_style = dict(CELL_STYLE, fontWeight=("bold" if is_best else "normal"))
+        time_val = r.get("time_seconds")
+        time_display = f"{time_val:.3f}" if time_val is not None else "—"
         rows.append(html.Tr([
             html.Td(ALGO_LABELS.get(key, key), style=cell_style),
             html.Td(f"{r['length']:.1f}", style=cell_style),
-            html.Td(f"{r['time_seconds']:.3f}", style=cell_style),
+            html.Td(time_display, style=cell_style),
         ]))
     return html.Table(rows, style={"borderCollapse": "collapse", "marginTop": "8px"})
 
 
 def build_convergence_figure(results: dict) -> go.Figure:
+    results = results or {}
     algos = results.get("algorithms", {})
     fig = go.Figure()
     has_history = False

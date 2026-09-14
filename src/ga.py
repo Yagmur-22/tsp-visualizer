@@ -1,3 +1,4 @@
+# src/ga.py
 import time
 import numpy as np
 from numpy.typing import NDArray
@@ -15,7 +16,6 @@ def _tournament_select(population: list[list[int]], fitnesses: list[float], k: i
 
 
 def _order_crossover(parent1: list[int], parent2: list[int], rng) -> list[int]:
-    """OX: сегмент [i,j] берётся из parent1, остальное — по порядку из parent2."""
     n = len(parent1)
     i, j = sorted(rng.choice(n, size=2, replace=False))
     child = [None] * n
@@ -51,6 +51,14 @@ def solve_ga(
     Генетический алгоритм для TSP.
     Возвращает: path, length, time_seconds, history (лучшая длина по поколениям).
     """
+    dist_matrix = np.asarray(dist_matrix, dtype=float)
+    if population_size < 1:
+        raise ValueError(f"population_size must be at least 1, got {population_size}")
+    if tournament_size > population_size:
+        raise ValueError(
+            f"tournament_size ({tournament_size}) cannot exceed population_size ({population_size})"
+        )
+
     n = dist_matrix.shape[0]
     rng = np.random.default_rng(seed)
 

@@ -1,10 +1,10 @@
+# src/sa.py
 import time
 import numpy as np
 from numpy.typing import NDArray
 
 
 def _two_opt(dist_matrix: NDArray, path: list[int]) -> list[int]:
-    """Local search: repeatedly apply improving 2-opt reversals until none remain."""
     n = len(path)
     path = path[:]
     improved = True
@@ -13,7 +13,7 @@ def _two_opt(dist_matrix: NDArray, path: list[int]) -> list[int]:
         for i in range(n - 1):
             for j in range(i + 2, n):
                 if i == 0 and j == n - 1:
-                    continue  # full reversal is a no-op on a cyclic tour
+                    continue
                 a, b = path[i], path[i + 1]
                 c, d = path[j], path[(j + 1) % n]
                 delta = (
@@ -38,8 +38,12 @@ def solve_sa(
     Returns dict: path, length, time_seconds, history (best length per iteration).
     initial_temp=None auto-scales to the problem's distance scale.
     """
+    dist_matrix = np.asarray(dist_matrix, dtype=float)
     n = dist_matrix.shape[0]
     rng = np.random.default_rng(seed)
+
+    if initial_temp is not None and not (np.isfinite(initial_temp) and initial_temp > 0):
+        raise ValueError(f"initial_temp must be a finite positive number, got {initial_temp!r}")
 
     if n <= 1:
         return {"path": list(range(n)), "length": 0.0, "time_seconds": 0.0, "history": [0.0]}
